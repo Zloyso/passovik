@@ -6,6 +6,7 @@ import type { VaultData } from '../src/model';
 import { parseSettings } from '../src/settings';
 import { VaultStore } from '../src/store';
 import { PassovikView } from '../src/ui/view';
+import { trackViewport } from '../src/ui/viewport';
 
 // ---------- Test environment ----------
 
@@ -19,6 +20,42 @@ let resizeCallback: (() => void) | null = null;
 };
 
 let clipboard = '';
+it('keeps the focused field visible when iOS pans and resizes, without subtracting the keyboard twice', () => {
+	const previous = resizeCallback;
+	const view = document.body.appendChild(document.createElement('div'));
+	const pane = view.appendChild(document.createElement('div'));
+	pane.className = 'passovik-pane';
+	const input = pane.appendChild(document.createElement('input'));
+	const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height: 844 });
+	let bottom = 800;
+	view.getBoundingClientRect = () => new DOMRect(0, 60, 390, bottom - 60);
+	pane.getBoundingClientRect = () => new DOMRect(0, 160, 390, 340);
+	input.getBoundingClientRect = () => new DOMRect(0, 600 - pane.scrollTop, 200, 44);
+	const stop = trackViewport(view, viewport as VisualViewport);
+	try {
+		expect(view.style.getPropertyValue('--passovik-height')).toBe('740px');
+		viewport.height = 400;
+		viewport.dispatchEvent(new Event('resize'));
+		expect(view.style.getPropertyValue('--passovik-height')).toBe('340px');
+		viewport.offsetTop = 100;
+		viewport.dispatchEvent(new Event('scroll'));
+		expect(view.style.getPropertyValue('--passovik-top')).toBe('40px');
+		input.focus();
+		input.value = 'draft';
+		expect(pane.scrollTop).toBe(152);
+		bottom = 480;
+		resizeCallback?.();
+		expect(view.style.getPropertyValue('--passovik-height')).toBe('380px');
+		expect(document.activeElement).toBe(input);
+		expect(input.value).toBe('draft');
+	} finally {
+		stop();
+		view.remove();
+		resizeCallback = previous;
+	}
+	viewport.dispatchEvent(new Event('resize'));
+	expect(view.style.getPropertyValue('--passovik-height')).toBe('');
+});
 Object.defineProperty(navigator, 'clipboard', {
 	value: { writeText: async (text: string) => void (clipboard = text), readText: async () => clipboard },
 });

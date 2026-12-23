@@ -28,6 +28,7 @@ import { displayHost, toSafeUrl } from '../url';
 import { VaultFormatError } from '../vault-file';
 import { ChangePasswordModal, confirmAction, CsvFilePicker, GeneratorModal, GroupPicker, promptText } from './modals';
 import { iconButton, renderStrengthMeter, secretInputAttrs } from './widgets';
+import { trackViewport } from './viewport';
 
 export const VIEW_TYPE = 'passovik-vault';
 
@@ -65,6 +66,7 @@ export class PassovikView extends ItemView {
 	private narrow = false;
 	private renderToken = 0;
 	private resizeObserver: ResizeObserver | null = null;
+	private stopViewportTracking?: () => void;
 	private panesEl: HTMLElement | null = null;
 	private backButton: HTMLElement | null = null;
 	/** Groups whose subgroups are hidden in the sidebar (kept for the session only). */
@@ -96,12 +98,17 @@ export class PassovikView extends ItemView {
 		this.narrow = this.computeNarrow();
 		this.resizeObserver = new ResizeObserver(() => this.handleResize());
 		this.resizeObserver.observe(this.contentEl);
+		if (Platform.isIosApp && window.visualViewport) {
+			this.stopViewportTracking = trackViewport(this.contentEl, window.visualViewport);
+		}
 		this.registerDomEvent(this.contentEl, 'pointerdown', () => this.plugin.noteActivity());
 		this.registerDomEvent(this.contentEl, 'keydown', () => this.plugin.noteActivity());
 		await this.render();
 	}
 
 	async onClose(): Promise<void> {
+		this.stopViewportTracking?.();
+		this.stopViewportTracking = undefined;
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
 		this.contentEl.empty();
